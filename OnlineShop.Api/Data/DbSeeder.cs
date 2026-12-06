@@ -22,6 +22,8 @@ public static class DbSeeder
             {
                 Username = "admin",
                 Email = "admin@shop.local",
+                EmailConfirmed = true,
+                EmailConfirmedAt = DateTime.UtcNow,
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminPassword),
                 Role = UserRole.Admin
             });
@@ -31,47 +33,83 @@ public static class DbSeeder
         // 2. Categories and items
         if (!await db.Categories.AnyAsync() && !await db.Items.AnyAsync())
         {
-            var clothing = new Category { Name = TextNormalizer.Normalize("پوشاک") };
-            var shoes    = new Category { Name = TextNormalizer.Normalize("کفش") };
-            var sports   = new Category { Name = TextNormalizer.Normalize("ورزشی") };
-            var gadgets  = new Category { Name = TextNormalizer.Normalize("لوازم دیجیتال") };
+            var thread = new Category { Name = TextNormalizer.Normalize("نخ") };
+            var interfacing    = new Category { Name = TextNormalizer.Normalize("پارچه رابط") };
+            var button   = new Category { Name = TextNormalizer.Normalize("دکمه") };
+            var tools  = new Category { Name = TextNormalizer.Normalize("لوازم خیاطی") };
 
             db.Items.AddRange(
                 new Item
                 {
-                    Name = TextNormalizer.Normalize("کفش دویدن"), Description = TextNormalizer.Normalize("کفش سبک برای دویدن روزانه"),
-                    Price = 2_500_000, StockQuantity = 20, ImageUrl = "https://example.com/img/1.jpg",
-                    ItemCategories = new List<ItemCategory> { new() { Category = shoes }, new() { Category = sports } }
+                    Name = TextNormalizer.Normalize("قیچی استاندار خیاطی"),
+                    Description = TextNormalizer.Normalize("قیچی استاندار خیاطی"),
+                    Price = 2_500_000,
+                    StockQuantity = 50,
+                    ImageUrl = "https://example.com/img/1.jpg",
+                    ItemCategories = new List<ItemCategory> { new() { Category = tools } }
                 },
                 new Item
                 {
-                    Name = TextNormalizer.Normalize("بوت چرمی"), Description = TextNormalizer.Normalize("بوت زمستانی"),
-                    Price = 4_800_000, StockQuantity = 5, ImageUrl = "https://example.com/img/2.jpg",
-                    ItemCategories = new List<ItemCategory> { new() { Category = shoes } }
+                    Name = TextNormalizer.Normalize("سانتیمتر 1.5 متری"),
+                    Description = TextNormalizer.Normalize("سانتیمتر 1.5 متری"),
+                    Price = 1_250_000,
+                    StockQuantity = 100,
+                    ImageUrl = "https://example.com/img/2.jpg",
+                    ItemCategories = new List<ItemCategory> { new() { Category = tools } }
                 },
                 new Item
                 {
-                    Name = TextNormalizer.Normalize("تیشرت ورزشی"), Description = TextNormalizer.Normalize("تیشرت نخی"),
-                    Price = 650_000, StockQuantity = 50, ImageUrl = "https://example.com/img/3.jpg",
-                    ItemCategories = new List<ItemCategory> { new() { Category = clothing }, new() { Category = sports } }
+                    Name = TextNormalizer.Normalize("بسته 100 تایی سوزن ته‌گرد"),
+                    Description = TextNormalizer.Normalize("بسته 100 تایی سوزن ته‌گرد"),
+                    Price = 3_000_000,
+                    StockQuantity = 100,
+                    ImageUrl = "https://example.com/img/3.jpg",
+                    ItemCategories = new List<ItemCategory> { new() { Category = tools } }
+                },                
+                new Item
+                {
+                    Name = TextNormalizer.Normalize("دکمه پلاستیکی تکی"),
+                    Description = TextNormalizer.Normalize("دکمه پلاستیکی تکی"),
+                    Price = 500_000,
+                    StockQuantity = 1000,
+                    ImageUrl = "https://example.com/img/4.jpg",
+                    ItemCategories = new List<ItemCategory> { new() { Category = button } }
                 },
                 new Item
                 {
-                    Name = TextNormalizer.Normalize("کاپشن زمستانی"), Description = TextNormalizer.Normalize("کاپشن گرم ضد آب"),
-                    Price = 7_200_000, StockQuantity = 0, ImageUrl = "https://example.com/img/4.jpg",
-                    ItemCategories = new List<ItemCategory> { new() { Category = clothing } }
+                    Name = TextNormalizer.Normalize("بسته 24 تایی دکمه فلزی"),
+                    Description = TextNormalizer.Normalize("بسته 24 تای دکمه فلزی"),
+                    Price = 15_000_000,
+                    StockQuantity = 50,
+                    ImageUrl = "https://example.com/img/5.jpg",
+                    ItemCategories = new List<ItemCategory> { new() { Category = button } }
                 },
                 new Item
                 {
-                    Name = TextNormalizer.Normalize("ساعت هوشمند"), Description = TextNormalizer.Normalize("ساعت ورزشی"),
-                    Price = 9_900_000, StockQuantity = 8, ImageUrl = "https://example.com/img/5.jpg",
-                    ItemCategories = new List<ItemCategory> { new() { Category = gadgets }, new() { Category = sports } }
+                    Name = TextNormalizer.Normalize("بسته 25 تایی قرقره نخ ابریشم"),
+                    Description = TextNormalizer.Normalize("بسته 25 تایی قرقره نخ ابریشم"),
+                    Price = 50_000_000,
+                    StockQuantity = 50,
+                    ImageUrl = "https://example.com/img/6.jpg",
+                    ItemCategories = new List<ItemCategory> { new() { Category = thread } }
                 },
                 new Item
                 {
-                    Name = TextNormalizer.Normalize("شارژر موبایل"), Description = TextNormalizer.Normalize("شارژر سریع"),
-                    Price = 350_000, StockQuantity = 100, ImageUrl = "https://example.com/img/6.jpg",
-                    ItemCategories = new List<ItemCategory> { new() { Category = gadgets } }
+                    Name = TextNormalizer.Normalize("دوک 500 متری نخ پنبه"),
+                    Description = TextNormalizer.Normalize("دوک 500 متری نخ پنبه"),
+                    Price = 65_000_000,
+                    StockQuantity = 75,
+                    ImageUrl = "https://example.com/img/7.jpg",
+                    ItemCategories = new List<ItemCategory> { new() { Category = thread } }
+                },
+                new Item
+                {
+                    Name = TextNormalizer.Normalize("پارچه رابط 1 متری پرشین"),
+                    Description = TextNormalizer.Normalize("پارچه رابط 1 متری پرشین"),
+                    Price = 4_000_000,
+                    StockQuantity = 150,
+                    ImageUrl = "https://example.com/img/8.jpg",
+                    ItemCategories = new List<ItemCategory> { new() { Category = interfacing } }
                 }
             );
 

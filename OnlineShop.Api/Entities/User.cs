@@ -7,8 +7,11 @@ public class User
     // Properties
     public int Id { get; set; }
     public string Username { get; set; } = string.Empty;
-    public string Email { get; set; } = string.Empty; 
+    public string Email { get; set; } = string.Empty;
+    public bool EmailConfirmed { get; set; }
+    public DateTime? EmailConfirmedAt { get; set; }
     public string PasswordHash { get; set; } = string.Empty;
+    public DateTime? PasswordChangedAt { get; set; }
     public string? PostalCode { get; set; }
     public string? Address { get; set; }
     public DateTime? AddressUpdatedAt { get; set; }

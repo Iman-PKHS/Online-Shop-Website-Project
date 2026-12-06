@@ -117,7 +117,7 @@ builder.Services
 
                 var user = await db.Users.AsNoTracking()
                     .Where(u => u.Id == userId)
-                    .Select(u => new { u.IsActive, u.Role })
+                    .Select(u => new { u.IsActive, u.Role, u.PasswordChangedAt })
                     .FirstOrDefaultAsync();
 
                 if (user is null || !user.IsActive)
@@ -133,6 +133,16 @@ builder.Services
 
                     identity.AddClaim(new Claim(ClaimTypes.Role, user.Role.ToString()));
                 }
+                var iat = context.Principal?.FindFirst("iat")?.Value;
+
+                if (user.PasswordChangedAt is not null
+                    && long.TryParse(iat, out var issuedAt)
+                    && issuedAt < new DateTimeOffset(DateTime.SpecifyKind(user.PasswordChangedAt.Value, DateTimeKind.Utc))
+                                    .ToUnixTimeSeconds())
+                {
+                    context.Fail("password changed");
+                    return;
+                }
             }
         };
     });    
@@ -142,6 +152,17 @@ builder.Services.AddAuthorization();
 builder.Services.AddScoped<IPaymentService, FakePaymentService>();
 
 builder.Services.Configure<CheckoutSettings>(builder.Configuration.GetSection("Checkout"));
+
+builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("Email"));
+
+if (string.Equals(builder.Configuration["Email:Provider"], "Smtp", StringComparison.OrdinalIgnoreCase))
+    builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+else
+    builder.Services.AddScoped<IEmailSender, LogEmailSender>();
+
+builder.Services.AddScoped<IAccountTokenService, AccountTokenService>();
+
+builder.Services.AddScoped<IAccountMailService, AccountMailService>();
 
 builder.Services.AddScoped<IOrderLifecycleService, OrderLifecycleService>();
 

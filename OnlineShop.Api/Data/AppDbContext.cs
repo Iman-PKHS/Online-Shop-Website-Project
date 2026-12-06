@@ -32,6 +32,19 @@ public class AppDbContext : DbContext
 
         });
 
+        modelBuilder.Entity<EmailToken>(e =>
+        {
+            e.Property(t => t.Purpose).HasConversion<string>().HasMaxLength(20);
+            e.Property(t => t.TokenHash).HasMaxLength(64);
+            e.HasIndex(t => t.TokenHash).IsUnique();
+            e.HasIndex(t => new { t.UserId, t.Purpose, t.CreatedAt });
+
+            e.HasOne(t => t.User)
+            .WithMany()
+            .HasForeignKey(t => t.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<Item>(e =>
         {
             e.Property(i => i.Name).HasMaxLength(200);
@@ -213,6 +226,7 @@ public class AppDbContext : DbContext
     }
 
     public DbSet<User> Users => Set<User>();
+    public DbSet<EmailToken> EmailTokens { get; set; }
     public DbSet<Item> Items => Set<Item>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<ItemCategory> ItemCategories => Set<ItemCategory>();

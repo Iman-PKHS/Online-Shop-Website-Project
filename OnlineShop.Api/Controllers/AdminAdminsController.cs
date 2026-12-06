@@ -43,6 +43,8 @@ public class AdminAdminsController : ControllerBase
         {
             Username = username,
             Email = email,
+            EmailConfirmed = true,
+            EmailConfirmedAt = DateTime.UtcNow,
             PasswordHash = _passwords.HashPassword(request.Password),
             Role = UserRole.Admin
         };

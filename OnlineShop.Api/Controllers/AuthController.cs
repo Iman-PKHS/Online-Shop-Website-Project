@@ -13,24 +13,20 @@ namespace OnlineShop.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
-public class AuthController : ControllerBase
+public class AuthController(
+    AppDbContext db,
+    IPasswordService passwords,
+    ITokenService tokens,
+    IAccountTokenService accountTokens,
+    IAccountMailService mail,
+    ILogger<AuthController> log) : ControllerBase
 {
-    private readonly AppDbContext _db;
-    private readonly IPasswordService _passwords;
-    private readonly ITokenService _tokens;
-    private readonly ILogger<AuthController> _log;
-
-    public AuthController(
-        AppDbContext db,
-        IPasswordService passwords,
-        ITokenService tokens,
-        ILogger<AuthController> log)
-    {
-        _db = db;
-        _passwords = passwords;
-        _tokens = tokens;
-        _log = log;
-    }
+    private readonly AppDbContext _db = db;
+    private readonly IPasswordService _passwords = passwords;
+    private readonly ITokenService _tokens = tokens;
+    private readonly ILogger<AuthController> _log = log;
+    private readonly IAccountTokenService _accountTokens = accountTokens;
+    private readonly IAccountMailService _mail = mail;
 
     private int? GetUserId()
     {
@@ -90,6 +86,7 @@ public class AuthController : ControllerBase
         {
             return Conflict(new { message = "این نام کاریری و یا ایمیل توسط کاربر دیگری درحال استفاده است." });
         }
+        await _mail.SendConfirmationAsync(user.Id);
         return StatusCode(StatusCodes.Status201Created, new
         {
             message = "ثبت نام با موفقیت انجام شد. لطفاً وارد شوید.",
@@ -117,10 +114,91 @@ public class AuthController : ControllerBase
         if (!user.IsActive)
             return Unauthorized(new { message = "این حساب کاربری غیرفعال است." });
 
+        if (!user.EmailConfirmed)
+        return StatusCode(StatusCodes.Status403Forbidden, new
+        {
+            code = "email_not_confirmed",
+            message = "ایمیل شما هنوز تأیید نشده است. لینک تأیید را از ایمیل خود باز کنید."
+        });
         return Ok(_tokens.CreateToken(user));
     }
     //
-    
+
+    //// Email confirmation
+    [HttpPost("confirm-email")]
+    public async Task<IActionResult> ConfirmEmail(ConfirmEmailRequest request)
+    {
+        var userId = await _accountTokens.ConsumeAsync(request.Token, EmailTokenPurpose.ConfirmEmail);
+        if (userId is null)
+            return BadRequest(new { message = "لینک نامعتبر است یا منقضی شده است." });
+
+        var uid = userId.Value;
+        var now = DateTime.UtcNow;
+        await _db.Users.Where(u => u.Id == uid)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.EmailConfirmed, true)
+                .SetProperty(u => u.EmailConfirmedAt, (DateTime?)now));
+            var user = await _db.Users.FirstAsync(u => u.Id == uid);
+        
+        return Ok(_tokens.CreateToken(user));   // token, expiration, userId, username, role
+    }
+
+    [HttpPost("resend-confirmation")]
+    public async Task<IActionResult> ResendConfirmation(EmailRequest request)
+    {
+        var email = request.Email.Trim();
+
+        var user = await _db.Users.AsNoTracking()
+            .Where(u => u.Email == email && u.IsActive && !u.EmailConfirmed)
+            .Select(u => new { u.Id })
+            .FirstOrDefaultAsync();
+
+        if (user is not null)
+            await _mail.SendConfirmationAsync(user.Id);
+
+        return Ok(new { message = "اگر این ایمیل ثبت شده و تأیید نشده باشد، لینک جدید ارسال می‌شود." });
+    }
+    //
+
+    ////Forgot password and reset password
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword(EmailRequest request)
+    {
+        var email = request.Email.Trim();
+
+        var user = await _db.Users.AsNoTracking()
+            .Where(u => u.Email == email && u.IsActive)
+            .Select(u => new { u.Id })
+            .FirstOrDefaultAsync();
+
+        if (user is not null)
+            await _mail.SendPasswordResetAsync(user.Id);
+
+        return Ok(new { message = "اگر این ایمیل ثبت شده باشد، لینک بازیابی رمز عبور ارسال می‌شود." });
+    }
+
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword(ResetPasswordRequest request)
+    {
+        var userId = await _accountTokens.ConsumeAsync(request.Token, EmailTokenPurpose.ResetPassword);
+        if (userId is null)
+            return BadRequest(new { message = "لینک نامعتبر است یا منقضی شده است." });
+
+        var uid = userId.Value;
+        var now = DateTime.UtcNow;
+        var hash = _passwords.HashPassword(request.NewPassword);
+
+        await _db.Users.Where(u => u.Id == uid && u.IsActive)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.PasswordHash, hash)
+                .SetProperty(u => u.PasswordChangedAt, (DateTime?)now)
+                .SetProperty(u => u.EmailConfirmed, true)
+                .SetProperty(u => u.EmailConfirmedAt, (DateTime?)now));
+
+        return Ok(new { message = "رمز عبور تغییر کرد. اکنون با رمز جدید وارد شوید." });
+    }
+    //  
+
     [Authorize]
     [HttpPut("change-username")]
     public async Task<IActionResult> ChangeUsername(ChangeUsernameRequest request)
@@ -171,6 +249,7 @@ public class AuthController : ControllerBase
             return BadRequest(new { message = "رمز عبور فعلی اشتباه است." });
 
         user.PasswordHash = _passwords.HashPassword(request.NewPassword);
+        user.PasswordChangedAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync();
 
