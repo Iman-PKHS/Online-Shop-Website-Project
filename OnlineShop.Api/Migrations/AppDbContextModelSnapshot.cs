@@ -460,8 +460,14 @@ namespace OnlineShop.Api.Migrations
                     b.Property<DateTime?>("EmailConfirmedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("FailedLoginCount")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("LockoutUntil")
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("PasswordChangedAt")
                         .HasColumnType("TEXT");

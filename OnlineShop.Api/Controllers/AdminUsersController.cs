@@ -209,4 +209,15 @@ public class AdminUsersController : ControllerBase
     }
     //
 
+    ////Unlock User
+    [HttpPut("{id:int}/unlock")]
+    public async Task<IActionResult> Unlock(int id)
+    {
+        var n = await _db.Users.Where(u => u.Id == id).ExecuteUpdateAsync(s => s
+            .SetProperty(u => u.FailedLoginCount, 0)
+            .SetProperty(u => u.LockoutUntil, (DateTime?)null));
+        return n == 0 ? NotFound(new { message = "کاربر پیدا نشد." }) : Ok(new { message = "قفل حساب برداشته شد." });
+    }
+    //
+
 }

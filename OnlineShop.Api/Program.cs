@@ -9,6 +9,8 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -48,6 +50,35 @@ builder.Services.AddSwaggerGen(options =>
         Version = "v1",
         Description = "Backend for the online shop"
     });
+});
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    static string Ip(HttpContext c) => c.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    options.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        Ip(ctx), _ => new FixedWindowRateLimiterOptions
+        { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+
+    options.AddPolicy("register", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        Ip(ctx), _ => new FixedWindowRateLimiterOptions
+        { PermitLimit = 5, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
+
+    options.AddPolicy("mail", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        Ip(ctx), _ => new FixedWindowRateLimiterOptions
+        { PermitLimit = 3, Window = TimeSpan.FromMinutes(10), QueueLimit = 0 }));
+
+    options.OnRejected = async (context, token) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry))
+            context.HttpContext.Response.Headers.RetryAfter = ((int)retry.TotalSeconds).ToString();
+
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new { message = "تعداد درخواست‌ها زیاد است. کمی بعد دوباره تلاش کنید." }, token);
+    };
 });
 
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -189,7 +220,9 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-app.UseCors("frontend"); 
+app.UseCors("frontend");
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 

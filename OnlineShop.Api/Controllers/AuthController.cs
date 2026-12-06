@@ -8,6 +8,7 @@ using OnlineShop.Api.Entities;
 using OnlineShop.Api.Entities.Enums;
 using OnlineShop.Api.Helpers;
 using OnlineShop.Api.Interfaces;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace OnlineShop.Api.Controllers;
 
@@ -35,6 +36,7 @@ public class AuthController(
     }
     
     ////Register
+    [EnableRateLimiting("register")] 
     [HttpPost("Register")]
     public async Task<IActionResult> Register(RegisterRequest request)
     {
@@ -97,29 +99,90 @@ public class AuthController(
     //
     
     ////Login
+    [EnableRateLimiting("login")]
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginRequest request)
     {
         var input = TextNormalizer.NormalizeUsername(request.UsernameOrEmail);
+        var now = DateTime.UtcNow;
 
         var user = await _db.Users.FirstOrDefaultAsync(u =>
             u.Username == input || u.Email == input);
 
-        if (user is null || !_passwords.VerifyPassword(request.Password, user.PasswordHash))
+        if (user is not null &&
+            user.LockoutUntil is not null &&
+            user.LockoutUntil > now)
         {
+            var seconds = (int)Math.Ceiling(
+                (user.LockoutUntil.Value - now).TotalSeconds);
+
+            Response.Headers.RetryAfter = seconds.ToString();
+
+            return StatusCode(StatusCodes.Status429TooManyRequests, new
+            {
+                message = "به دلیل تلاش‌های ناموفق، ورود موقتاً مسدود است. بعداً دوباره تلاش کنید.",
+                retryAfterSeconds = seconds
+            });
+        }
+
+        if (user is null ||
+            !_passwords.VerifyPassword(request.Password, user.PasswordHash))
+        {
+            if (user is not null)
+            {
+                var uid = user.Id;
+                var failed = user.FailedLoginCount + 1;
+                var lockUntil = failed >= 5
+                    ? now.AddMinutes(15)
+                    : (DateTime?)null;
+
+                await _db.Users.Where(u => u.Id == uid).ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.FailedLoginCount, failed >= 5 ? 0 : failed)
+                    .SetProperty(u => u.LockoutUntil, lockUntil));
+
+                if (lockUntil is not null)
+                {
+                    _log.LogWarning(
+                        "Account {UserId} locked until {Until}",
+                        uid,
+                        lockUntil);
+                }
+            }
+
             _log.LogWarning("Failed login attempt for {Input}", input);
-            return Unauthorized(new { message = "حساب کاربری با این مشخصات یافت نشد." });
+
+            return Unauthorized(new
+            {
+                message = "حساب کاربری با این مشخصات یافت نشد."
+            });
         }
 
         if (!user.IsActive)
-            return Unauthorized(new { message = "این حساب کاربری غیرفعال است." });
+        {
+            return Unauthorized(new
+            {
+                message = "این حساب کاربری غیرفعال است."
+            });
+        }
 
         if (!user.EmailConfirmed)
-        return StatusCode(StatusCodes.Status403Forbidden, new
         {
-            code = "email_not_confirmed",
-            message = "ایمیل شما هنوز تأیید نشده است. لینک تأیید را از ایمیل خود باز کنید."
-        });
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                code = "email_not_confirmed",
+                message = "ایمیل شما هنوز تأیید نشده است. لینک تأیید را از ایمیل خود باز کنید."
+            });
+        }
+
+        if (user.FailedLoginCount != 0 || user.LockoutUntil is not null)
+        {
+            var uid = user.Id;
+
+            await _db.Users.Where(u => u.Id == uid).ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.FailedLoginCount, 0)
+                .SetProperty(u => u.LockoutUntil, (DateTime?)null));
+        }
+
         return Ok(_tokens.CreateToken(user));
     }
     //
@@ -143,6 +206,7 @@ public class AuthController(
         return Ok(_tokens.CreateToken(user));   // token, expiration, userId, username, role
     }
 
+    [EnableRateLimiting("mail")]
     [HttpPost("resend-confirmation")]
     public async Task<IActionResult> ResendConfirmation(EmailRequest request)
     {
@@ -161,6 +225,7 @@ public class AuthController(
     //
 
     ////Forgot password and reset password
+    [EnableRateLimiting("mail")]
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword(EmailRequest request)
     {
