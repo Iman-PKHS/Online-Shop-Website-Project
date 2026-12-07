@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using OnlineShop.Api.Data;
+using OnlineShop.Api.Entities.Enums;
 using OnlineShop.Api.Helpers;
 using OnlineShop.Api.Interfaces;
 
@@ -48,7 +49,7 @@ public class PendingOrderExpiryService : BackgroundService
                     var deletedCount = await db.Users
                         .Where(u => !u.EmailConfirmed
                                 && u.CreatedAt < cutoff
-                                && u.Role.ToString() == "Customer"
+                                && u.Role == UserRole.Customer
                                 && !u.Orders.Any())
                         .ExecuteDeleteAsync(stoppingToken);
 
@@ -56,6 +57,11 @@ public class PendingOrderExpiryService : BackgroundService
                         _log.LogInformation(
                             "Deleted {Count} unconfirmed customer accounts",
                             deletedCount);
+
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
             }
             catch (Exception ex)
             {

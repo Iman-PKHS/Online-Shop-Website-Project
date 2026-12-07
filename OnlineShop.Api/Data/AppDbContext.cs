@@ -226,7 +226,7 @@ public class AppDbContext : DbContext
     }
 
     public DbSet<User> Users => Set<User>();
-    public DbSet<EmailToken> EmailTokens { get; set; }
+    public DbSet<EmailToken> EmailTokens => Set<EmailToken>();
     public DbSet<Item> Items => Set<Item>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<ItemCategory> ItemCategories => Set<ItemCategory>();

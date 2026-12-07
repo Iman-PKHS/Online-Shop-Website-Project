@@ -37,7 +37,7 @@ public class AuthController(
     
     ////Register
     [EnableRateLimiting("register")] 
-    [HttpPost("Register")]
+    [HttpPost("register")]
     public async Task<IActionResult> Register(RegisterRequest request)
     {
         var username = TextNormalizer.NormalizeUsername(request.Username);
@@ -165,6 +165,15 @@ public class AuthController(
             });
         }
 
+                if (user.FailedLoginCount != 0 || user.LockoutUntil is not null)
+        {
+            var uid = user.Id;
+
+            await _db.Users.Where(u => u.Id == uid).ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.FailedLoginCount, 0)
+                .SetProperty(u => u.LockoutUntil, (DateTime?)null));
+        }
+
         if (!user.EmailConfirmed)
         {
             return StatusCode(StatusCodes.Status403Forbidden, new
@@ -172,15 +181,6 @@ public class AuthController(
                 code = "email_not_confirmed",
                 message = "ایمیل شما هنوز تأیید نشده است. لینک تأیید را از ایمیل خود باز کنید."
             });
-        }
-
-        if (user.FailedLoginCount != 0 || user.LockoutUntil is not null)
-        {
-            var uid = user.Id;
-
-            await _db.Users.Where(u => u.Id == uid).ExecuteUpdateAsync(s => s
-                .SetProperty(u => u.FailedLoginCount, 0)
-                .SetProperty(u => u.LockoutUntil, (DateTime?)null));
         }
 
         return Ok(_tokens.CreateToken(user));
@@ -259,7 +259,7 @@ public class AuthController(
                 .SetProperty(u => u.PasswordChangedAt, (DateTime?)now)
                 .SetProperty(u => u.EmailConfirmed, true)
                 .SetProperty(u => u.EmailConfirmedAt, (DateTime?)now));
-
+        
         return Ok(new { message = "رمز عبور تغییر کرد. اکنون با رمز جدید وارد شوید." });
     }
     //  
@@ -279,7 +279,7 @@ public class AuthController(
         var newUsername = TextNormalizer.NormalizeUsername(request.NewUsername);
 
         if (newUsername.Length < 3 || newUsername.Length > 50)
-            return BadRequest(new{messafe = "نام کاربری باید بین 3 تا 50 کاراکتر باشد."});
+            return BadRequest(new{message = "نام کاربری باید بین 3 تا 50 کاراکتر باشد."});
 
         if (await _db.Users.AnyAsync(u => u.Username == newUsername && u.Id != user.Id))
             return Conflict(new { message = "این نام کاربری توسط کاربر دیگری انتخاب شده است." });
@@ -318,6 +318,11 @@ public class AuthController(
 
         await _db.SaveChangesAsync();
 
+
         return Ok(new { message = "رمز عبور با موفقیت تغییر یافت." });
     }
+
+    [Authorize]
+    [HttpPost("logout")]
+    public IActionResult Logout() => NoContent();
 }

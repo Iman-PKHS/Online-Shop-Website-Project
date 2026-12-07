@@ -16,7 +16,7 @@ public class AdminUsersController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IOrderLifecycleService _lifecycle;
-    private readonly ILogger<AdminUsersController> _log; 
+    private readonly ILogger<AdminUsersController> _log;
 
     public AdminUsersController(
         AppDbContext db,
@@ -27,7 +27,6 @@ public class AdminUsersController : ControllerBase
         _lifecycle = lifecycle;
         _log = log;
     }
-
 
     ////Get
     [HttpGet]

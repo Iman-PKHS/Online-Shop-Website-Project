@@ -25,7 +25,7 @@ public class TokenService : ITokenService
 
     public AuthResponse CreateToken(User user)
     {
-        var expires = DateTime.UtcNow.AddDays(_jwtSettings.ExpiryDays);
+        var expires = DateTime.UtcNow.AddMinutes(_jwtSettings.AccessMinutes);
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtSettings.Key));
 
         var descriptor = new SecurityTokenDescriptor

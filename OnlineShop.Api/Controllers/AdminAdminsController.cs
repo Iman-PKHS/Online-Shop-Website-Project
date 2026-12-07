@@ -71,7 +71,7 @@ public class AdminAdminsController : ControllerBase
 
         user.Role = UserRole.Admin;
         await _db.SaveChangesAsync();
-        return Ok(new { message = "کاربر مدیر شد. باید دوباره وارد شود تا دسترسی جدید فعال شود." });
+        return Ok(new { message = "کاربر مدیر شد." });
     }
 
     [HttpPut("{userId:int}/demote")]

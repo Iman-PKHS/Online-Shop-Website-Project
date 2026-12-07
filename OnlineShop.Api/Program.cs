@@ -69,7 +69,6 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("mail", ctx => RateLimitPartition.GetFixedWindowLimiter(
         Ip(ctx), _ => new FixedWindowRateLimiterOptions
         { PermitLimit = 3, Window = TimeSpan.FromMinutes(10), QueueLimit = 0 }));
-
     options.OnRejected = async (context, token) =>
     {
         if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry))
