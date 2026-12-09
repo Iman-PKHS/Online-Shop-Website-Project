@@ -20,6 +20,7 @@ public class User
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public int FailedLoginCount { get; set; }
     public DateTime? LockoutUntil { get; set; }
+    public DateTime? SessionsValidAfter { get; set; }
     //
 
     //Navigations

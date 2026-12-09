@@ -324,5 +324,18 @@ public class AuthController(
 
     [Authorize]
     [HttpPost("logout")]
-    public IActionResult Logout() => NoContent();
+    public async Task<IActionResult> Logout()
+    {
+        var userId = GetUserId();
+        if (userId is null) return Unauthorized();
+
+        var uid = userId.Value;
+        var now = DateTime.UtcNow;
+
+        await _db.Users.Where(u => u.Id == uid)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.SessionsValidAfter, (DateTime?)now));
+
+        _log.LogInformation("User {UserId} logged out", uid);
+        return NoContent();
+    }
 }

@@ -152,7 +152,7 @@ builder.Services
 
                 var user = await db.Users.AsNoTracking()
                     .Where(u => u.Id == userId)
-                    .Select(u => new { u.IsActive, u.Role, u.PasswordChangedAt })
+                    .Select(u => new { u.IsActive, u.Role, u.PasswordChangedAt, u.SessionsValidAfter })
                     .FirstOrDefaultAsync();
 
                 if (user is null || !user.IsActive)
@@ -168,15 +168,27 @@ builder.Services
 
                     identity.AddClaim(new Claim(ClaimTypes.Role, user.Role.ToString()));
                 }
-                var iat = context.Principal?.FindFirst("iat")?.Value;
+                
+                var iatText = context.Principal?.FindFirst("iat")?.Value;
 
-                if (user.PasswordChangedAt is not null
-                    && long.TryParse(iat, out var issuedAt)
-                    && issuedAt < new DateTimeOffset(DateTime.SpecifyKind(user.PasswordChangedAt.Value, DateTimeKind.Utc))
-                                    .ToUnixTimeSeconds())
+                if (long.TryParse(iatText, out var issuedAt))
                 {
-                    context.Fail("password changed");
-                    return;
+                    long Seconds(DateTime? date) => date is null
+                        ? 0
+                        : new DateTimeOffset(
+                            DateTime.SpecifyKind(date.Value, DateTimeKind.Utc)
+                        ).ToUnixTimeSeconds();
+
+                    var cutoff = Math.Max(
+                        Seconds(user.PasswordChangedAt),
+                        Seconds(user.SessionsValidAfter)
+                    );
+
+                    if (issuedAt < cutoff)
+                    {
+                        context.Fail("session ended");
+                        return;
+                    }
                 }
             }
         };
