@@ -105,14 +105,20 @@ public class AdminUsersController : ControllerBase
             .ToListAsync();
 
         u.OrdersCount = orders.Count;
+
         u.PendingOrdersCount = orders.Count(o => o.Status == OrderStatus.Pending);
-        u.PaidOrdersCount = orders.Count(o => o.Status is OrderStatus.Paid or OrderStatus.Shipped or OrderStatus.Delivered);
+        
+        u.PaidOrdersCount = orders.Count(o =>
+            o.Status is OrderStatus.Paid or OrderStatus.Delivered);
+
         u.TotalSpent = orders
-            .Where(o => o.Status is OrderStatus.Paid or OrderStatus.Shipped or OrderStatus.Delivered)
+            .Where(o => o.Status is OrderStatus.Paid or OrderStatus.Delivered)
             .Sum(o => o.TotalAmount);
+       
         u.LastOrderDate = orders.Count == 0 ? null : orders.Max(o => o.OrderDate);
 
         u.CommentsCount = await _db.Comments.CountAsync(c => c.UserId == id);
+        
         u.RatingsCount = await _db.Ratings.CountAsync(r => r.UserId == id);
 
         return Ok(u);
@@ -150,7 +156,7 @@ public class AdminUsersController : ControllerBase
 
         var unfinished = await _db.Orders.AsNoTracking()
             .Where(o => o.UserId == id
-                    && (o.Status == OrderStatus.Paid || o.Status == OrderStatus.Shipped))
+                    && (o.Status == OrderStatus.Paid))
             .OrderBy(o => o.Id)
             .Select(o => o.Id)
             .ToListAsync();

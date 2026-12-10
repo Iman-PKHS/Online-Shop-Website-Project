@@ -32,8 +32,8 @@ public class AdminOrderDetail : AdminOrderSummary
     public DateTime? AddressChangedAt { get; set; }
     public DateTime ExpiresAt { get; set; }
     public DateTime? CancelledAt { get; set; }
-    public DateTime? ShippedAt { get; set; }
     public DateTime? DeliveredAt { get; set; }
     public List<OrderLineResponse> Lines { get; set; } = new();
     public List<AdminPaymentInfo> Payments { get; set; } = new();
+    public string? TrackingNumber { get; set; }
 }

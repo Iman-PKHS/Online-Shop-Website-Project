@@ -10,7 +10,7 @@ namespace OnlineShop.Api.Controllers;
 
 [ApiController]
 [Route("api/cart")]
-[Authorize]
+[Authorize(Roles = "Customer")]
 public class CartController : ControllerBase
 {
     private readonly AppDbContext _db;

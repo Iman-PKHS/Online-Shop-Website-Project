@@ -12,7 +12,7 @@ namespace OnlineShop.Api.Controllers;
 
 [ApiController]
 [Route("api/wishlist")]
-[Authorize]
+[Authorize(Roles = "Customer")]
 public class WishlistController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -46,7 +46,7 @@ public class WishlistController : ControllerBase
     ////Get
     [HttpGet]
     public async Task<IActionResult> GetWishlist([FromQuery] PagingQuery paging)
-    {
+    {   
         var userId = User.GetUserId();
         if (userId is null) return Unauthorized();
 
@@ -126,6 +126,8 @@ public class WishlistController : ControllerBase
             .Where(wi => wi.Id == line.Id)
             .Select(ToLine)
             .FirstAsync();
+
+        await MarkPurchasedAsync(new List<WishlistItemResponse> { response }, userId.Value);
 
         return StatusCode(StatusCodes.Status201Created, response);
     }
@@ -253,8 +255,17 @@ public class WishlistController : ControllerBase
 
         var paidOrders = await _db.Payments
             .AsNoTracking()
-            .Where(p => p.Status == PaymentStatus.Paid && p.PaidAt != null && p.Order.UserId == userId)
-            .Select(p => new { p.OrderId, PaidAt = p.PaidAt!.Value })
+            .Where(p =>
+                p.Status == PaymentStatus.Paid &&
+                p.PaidAt != null &&
+                p.Order.UserId == userId &&
+                (p.Order.Status == OrderStatus.Paid ||
+                p.Order.Status == OrderStatus.Delivered))
+            .Select(p => new
+            {
+                p.OrderId,
+                PaidAt = p.PaidAt!.Value
+            })
             .ToListAsync();
 
         if (paidOrders.Count == 0) return;
@@ -267,15 +278,21 @@ public class WishlistController : ControllerBase
             .Select(oi => new { oi.OrderId, oi.ItemId })
             .ToListAsync();
 
-        var paidAtByOrder = paidOrders.ToDictionary(p => p.OrderId, p => p.PaidAt);
+        var paidAtByOrder = paidOrders.ToDictionary(
+            p => p.OrderId,
+            p => p.PaidAt
+        );
 
         var latest = bought
             .GroupBy(b => b.ItemId)
-            .ToDictionary(g => g.Key, g => g.Max(b => paidAtByOrder[b.OrderId]));
+            .ToDictionary(
+                g => g.Key,
+                g => g.Max(b => paidAtByOrder[b.OrderId])
+            );
 
         foreach (var line in auto)
         {
-            if (latest.TryGetValue(line.ItemId, out var when) && when > line.AddedAt)
+            if (latest.TryGetValue(line.ItemId, out var when))
             {
                 line.Purchased = true;
                 line.PurchasedAt = when;

@@ -118,7 +118,7 @@ public class ItemCommentsController : ControllerBase
     //
 
     ////POST Create
-    [Authorize]
+    [Authorize(Roles = "Customer")]
     [HttpPost]
     public async Task<IActionResult> Create(int itemId, CommentRequest request)
     {
@@ -138,9 +138,14 @@ public class ItemCommentsController : ControllerBase
         if (text.Length == 0 || text.Length > ReviewRules.MaxCommentLength)
             return BadRequest(new { message = "متن نظر باید بین 1 تا 2000 کاراکتر باشد." });
 
-        var already = await _db.Comments.CountAsync(c => c.ItemId == itemId && c.UserId == uid);
-        if (already >= ReviewRules.MaxCommentsPerItem)
-            return Conflict(new { message = $"حداکثر {ReviewRules.MaxCommentsPerItem} نظر برای هر کالا مجاز است." });
+        var already = await _db.Comments
+            .AnyAsync(c => c.ItemId == itemId && c.UserId == uid);
+
+        if (already)
+            return Conflict(new
+            {
+                message = "شما قبلاً برای این محصول نظر ثبت کرده‌اید. برای افزودن مطلب جدید، نظر قبلی خود را ویرایش کنید."
+            });
 
         var now = DateTime.UtcNow;
         var comment = new Comment
@@ -162,7 +167,7 @@ public class ItemCommentsController : ControllerBase
     //
 
     ////PUT by Comment Id for editing
-    [Authorize]
+    [Authorize(Roles = "Customer")]
     [HttpPut("{commentId:int}")]
     public async Task<IActionResult> Edit(int itemId, int commentId, CommentRequest request)
     {
@@ -189,7 +194,7 @@ public class ItemCommentsController : ControllerBase
     //
 
     //// Delete by Comment Id
-    [Authorize]
+    [Authorize(Roles = "Customer")]
     [HttpDelete("{commentId:int}")]
     public async Task<IActionResult> Delete(int itemId, int commentId)
     {

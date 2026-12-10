@@ -197,13 +197,13 @@ public class AuthController(
 
         var uid = userId.Value;
         var now = DateTime.UtcNow;
+
         await _db.Users.Where(u => u.Id == uid)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(u => u.EmailConfirmed, true)
                 .SetProperty(u => u.EmailConfirmedAt, (DateTime?)now));
-            var user = await _db.Users.FirstAsync(u => u.Id == uid);
-        
-        return Ok(_tokens.CreateToken(user));   // token, expiration, userId, username, role
+
+        return Ok(new { message = "ایمیل شما تأیید شد. اکنون می‌توانید وارد شوید." });
     }
 
     [EnableRateLimiting("mail")]

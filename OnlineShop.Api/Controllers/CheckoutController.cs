@@ -7,7 +7,7 @@ namespace OnlineShop.Api.Controllers;
 
 [ApiController]
 [Route("api/checkout")]
-[Authorize]
+[Authorize(Roles = "Customer")]
 public class CheckoutController : ControllerBase
 {
     private readonly IPaymentService _payments;

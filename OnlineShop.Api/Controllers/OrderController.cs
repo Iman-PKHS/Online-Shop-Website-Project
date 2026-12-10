@@ -11,7 +11,7 @@ namespace OnlineShop.Api.Controllers;
 
 [ApiController]
 [Route("api/orders")]
-[Authorize]
+[Authorize(Roles = "Customer")]
 public class OrdersController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -50,7 +50,7 @@ public class OrdersController : ControllerBase
             .Select(o => new
             {
                 o.Id, o.OrderDate, o.TotalAmount, o.Status, o.PaymentStatus,
-                o.ExpiresAt, o.CancelledAt
+                o.ExpiresAt, o.CancelledAt, o.TrackingNumber
             })
             .ToListAsync();
 
@@ -89,7 +89,11 @@ public class OrdersController : ControllerBase
                 CanPay = open,
                 CanCancel = r.Status == OrderStatus.Pending,
                 CancelledAt = r.CancelledAt,
-                CancelReason = r.Status == OrderStatus.Cancelled ? reasons.GetValueOrDefault(r.Id) : null
+                TrackingNumber = r.TrackingNumber,
+                CancelReason = r.Status == OrderStatus.Cancelled
+                 ? reasons.GetValueOrDefault(r.Id)
+                  : null
+                
             };
         }).ToList();
 
@@ -119,7 +123,7 @@ public class OrdersController : ControllerBase
             .Select(x => new
             {
                 x.Id, x.OrderDate, x.TotalAmount, x.Status, x.PaymentStatus,
-                x.ExpiresAt, x.CancelledAt, x.ShippedAt, x.DeliveredAt,
+                x.ExpiresAt, x.CancelledAt, x.DeliveredAt, x.TrackingNumber,
                 x.ShippingPostalCode, x.ShippingAddress, x.ShippingAddressChangedAt
             })
             .FirstOrDefaultAsync();
@@ -167,8 +171,8 @@ public class OrdersController : ControllerBase
             ShippingAddressChangedAt = o.ShippingAddressChangedAt,
 
             PaidAt = paid?.PaidAt,
-            ShippedAt = o.ShippedAt,
             DeliveredAt = o.DeliveredAt,
+            TrackingNumber = o.TrackingNumber,
 
             ReferenceId = open ? pendingPay?.ReferenceId : null,
             FakeGatewayUrl = open && pendingPay is not null

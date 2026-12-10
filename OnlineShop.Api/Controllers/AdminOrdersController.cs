@@ -16,16 +16,24 @@ public class AdminOrdersController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IOrderLifecycleService _lifecycle;
-    private readonly ILogger<AdminUsersController> _log;
+    private readonly ILogger<AdminOrdersController> _log;
 
     public AdminOrdersController(
         AppDbContext db,
         IOrderLifecycleService lifecycle,
-        ILogger<AdminUsersController> log)
+        ILogger<AdminOrdersController> log)
     {
         _db = db;
         _lifecycle = lifecycle;
         _log = log;
+    }
+
+    private static string? NormalizeTrackingNumber(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        return TextNormalizer.Normalize(value);
     }
 
     //// Get order
@@ -128,8 +136,8 @@ public class AdminOrdersController : ControllerBase
                 AddressChangedAt = x.ShippingAddressChangedAt,
                 ExpiresAt = x.ExpiresAt,
                 CancelledAt = x.CancelledAt,
-                ShippedAt = x.ShippedAt,
-                DeliveredAt = x.DeliveredAt
+                DeliveredAt = x.DeliveredAt,
+                TrackingNumber = x.TrackingNumber
             })
             .FirstOrDefaultAsync();
 
@@ -164,65 +172,139 @@ public class AdminOrdersController : ControllerBase
     [HttpPut("{id:int}/status")]
     public async Task<IActionResult> UpdateStatus(int id, UpdateOrderStatusRequest request)
     {
-        if (!Enum.TryParse<OrderStatus>(request.Status.Trim(), ignoreCase: true, out var target)
+        if (!Enum.TryParse<OrderStatus>(
+                request.Status.Trim(),
+                ignoreCase: true,
+                out var target)
             || !Enum.IsDefined(target))
-            return BadRequest(new { message = "وضعیت نامعتبر است. مقدارهای مجاز: Shipped, Delivered, Cancelled." });
+        {
+            return BadRequest(new
+            {
+                message = "وضعیت نامعتبر است. مقدارهای مجاز: Pending, Paid, Delivered, Cancelled."
+            });
+        }
 
-        var current = await _db.Orders.AsNoTracking()
+        var current = await _db.Orders
+            .AsNoTracking()
             .Where(o => o.Id == id)
-            .Select(o => new { o.Status })
+            .Select(o => o.Status)
             .FirstOrDefaultAsync();
 
-        if (current is null)
+        if (current == default && !await _db.Orders.AnyAsync(o => o.Id == id))
             return NotFound(new { message = "سفارش پیدا نشد." });
 
-        var now = DateTime.UtcNow;
         int changed;
 
         switch (target)
         {
-            case OrderStatus.Shipped:
+            case OrderStatus.Delivered:
+            {
+                if (current != OrderStatus.Paid)
+                {
+                    return Conflict(new
+                    {
+                        message = "فقط سفارش پرداخت شده را می‌توان تحویل شده کرد.",
+                        currentStatus = current.ToString()
+                    });
+                }
+
+                var trackingNumber = NormalizeTrackingNumber(request.TrackingNumber);
+
+                if (trackingNumber is null ||
+                    trackingNumber.Length != 10 ||
+                    trackingNumber.Any(c => c < '0' || c > '9'))
+                {
+                    return BadRequest(new
+                    {
+                        message = "شماره پیگیری باید دقیقاً ۱۰ رقم باشد."
+                    });
+                }
+
+                var now = DateTime.UtcNow;
+
                 changed = await _db.Orders
                     .Where(o => o.Id == id && o.Status == OrderStatus.Paid)
                     .ExecuteUpdateAsync(s => s
-                        .SetProperty(o => o.Status, OrderStatus.Shipped)
-                        .SetProperty(o => o.ShippedAt, (DateTime?)now));
-                break;
-
-            case OrderStatus.Delivered:
-                changed = await _db.Orders
-                    .Where(o => o.Id == id && o.Status == OrderStatus.Shipped)
-                    .ExecuteUpdateAsync(s => s
                         .SetProperty(o => o.Status, OrderStatus.Delivered)
+                        .SetProperty(o => o.TrackingNumber, trackingNumber)
                         .SetProperty(o => o.DeliveredAt, (DateTime?)now));
+
                 break;
+            }
 
             case OrderStatus.Cancelled:
-                changed = await _lifecycle.CancelPendingOrderAsync(id, "توسط فروشنده لغو شد.") ? 1 : 0;
+                changed = await _lifecycle.CancelPendingOrderAsync(
+                    id,
+                    "توسط فروشنده لغو شد.") ? 1 : 0;
                 break;
 
-            default:   // Pending or Paid
-                return Conflict(new { message = "وضعیت «در انتظار» و «پرداخت شده» فقط توسط سیستم پرداخت تغییر می‌کند." });
+            default:
+                return Conflict(new
+                {
+                    message = "وضعیت «در انتظار» و «پرداخت شده» فقط توسط سیستم پرداخت تغییر می‌کند."
+                });
         }
 
         if (changed == 0)
         {
-            var message = target switch
-            {
-                OrderStatus.Shipped => "این سفارش قبلا ارسال شده است.",
-                OrderStatus.Delivered => "فقط سفارش ارسال شده را می‌توان تحویل شده کرد.",
-                _ => "فقط سفارش در انتظار پرداخت قابل لغو است؛ سفارش پرداخت شده، باز پرداخت ندارد."
-            };
+            var currentStatus = await _db.Orders
+                .AsNoTracking()
+                .Where(o => o.Id == id)
+                .Select(o => o.Status)
+                .FirstAsync();
 
             return Conflict(new
             {
-                message,
-                currentStatus = (await _db.Orders.AsNoTracking()
-                    .Where(o => o.Id == id).Select(o => o.Status).FirstAsync()).ToString()
+                message = "تغییر وضعیت سفارش امکان‌پذیر نیست.",
+                currentStatus = currentStatus.ToString()
             });
         }
 
-        _log.LogInformation("Admin changed order {OrderId} to {Status}", id, target);
+        _log.LogInformation(
+            "Admin changed order {OrderId} to {Status}",
+            id,
+            target);
+
+        return await GetById(id);
+    }
+    //
+
+    ////Tracking number
+    [HttpPut("{id:int}/tracking-number")]
+    public async Task<IActionResult> UpdateTrackingNumber(int id,[FromBody] UpdateTrackingNumberRequest request)
+    {
+        var order = await _db.Orders
+            .FirstOrDefaultAsync(o => o.Id == id);
+
+        if (order is null)
+            return NotFound();
+
+        if (order.Status != OrderStatus.Delivered)
+        {
+            return Conflict(new
+            {
+                message = "فقط سفارش‌های تحویل‌شده امکان ویرایش شماره پیگیری دارند.",
+                currentStatus = order.Status.ToString()
+            });
+        }
+
+        var trackingNumber = string.IsNullOrWhiteSpace(request.TrackingNumber)
+            ? null
+            : TextNormalizer.Normalize(request.TrackingNumber);
+
+        if (trackingNumber is null ||
+            trackingNumber.Length != 10 ||
+            !trackingNumber.All(char.IsAsciiDigit))
+        {
+            return BadRequest(new
+            {
+                message = "شماره پیگیری باید دقیقاً ۱۰ رقم باشد."
+            });
+        }
+
+        order.TrackingNumber = trackingNumber;
+
+        await _db.SaveChangesAsync();
 
         return await GetById(id);
     }

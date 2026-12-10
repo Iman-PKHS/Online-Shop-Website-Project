@@ -27,18 +27,27 @@ public class ItemRatingsController : ControllerBase
         var average = await q.AverageAsync(r => (double?)r.Stars);
 
         int? mine = null;
-        if (me != 0)
-            mine = await q.Where(r => r.UserId == me)
-                          .Select(r => (int?)r.Stars)
-                          .FirstOrDefaultAsync();
+        DateTime? myRatedAt = null;
 
-        var canReview = me != 0 && await ReviewRules.CanReviewAsync(_db, me, itemId);
+        if (me != 0)
+        {
+            mine = await q.Where(r => r.UserId == me)
+                        .Select(r => (int?)r.Stars)
+                        .FirstOrDefaultAsync();
+
+            myRatedAt = await q.Where(r => r.UserId == me)
+                            .Select(r => (DateTime?)r.CreatedAt)
+                            .FirstOrDefaultAsync();
+        }
+
+        var canReview = User.IsInRole("Customer") && me != 0 && await ReviewRules.CanReviewAsync(_db, me, itemId);
 
         return new RatingSummaryResponse
         {
             Average = average,
             Count = count,
             MyStars = mine,
+            MyRatedAt = myRatedAt,
             CanReview = canReview
         };
     }
@@ -51,9 +60,13 @@ public class ItemRatingsController : ControllerBase
             return NotFound(new { message = "کالای مورد نظر یافت نشد." });
 
         var me = User.GetUserId() ?? 0;
+        var isAdmin = User.IsInRole("Admin");
+
         var summary = await SummaryAsync(itemId, me);
 
         var query = _db.Ratings.AsNoTracking().Where(r => r.ItemId == itemId);
+
+        
 
         var items = await query
             .OrderByDescending(r => r.UpdatedAt)
@@ -63,10 +76,15 @@ public class ItemRatingsController : ControllerBase
             .Select(r => new RatingResponse
             {
                 Id = r.Id,
-                Username = r.User.Username,
+                Username = (isAdmin || (me != 0 && r.UserId == me))
+                    ? r.User.Username
+                    : null,
                 Stars = r.Stars,
-                CreatedAt = r.CreatedAt,
-                UpdatedAt = r.UpdatedAt
+                CreatedAt = (isAdmin || (me != 0 && r.UserId == me))
+                    ? r.CreatedAt
+                    : null,
+                UpdatedAt = r.UpdatedAt,
+                IsMine = me != 0 && r.UserId == me
             })
             .ToListAsync();
 
@@ -75,6 +93,7 @@ public class ItemRatingsController : ControllerBase
             Average = summary.Average,
             Count = summary.Count,
             MyStars = summary.MyStars,
+            MyRatedAt = summary.MyRatedAt,
             CanReview = summary.CanReview,
             Ratings = new PagedResult<RatingResponse>
             {
@@ -88,7 +107,7 @@ public class ItemRatingsController : ControllerBase
     //
 
     ////POST Rate (create and or update)
-    [Authorize]
+    [Authorize(Roles = "Customer")]
     [HttpPost]
     public async Task<IActionResult> Rate(int itemId, RatingRequest request)
     {
@@ -140,7 +159,7 @@ public class ItemRatingsController : ControllerBase
     //
 
     //// Delete
-    [Authorize]
+    [Authorize(Roles = "Customer")]
     [HttpDelete]
     public async Task<IActionResult> RemoveMine(int itemId)
     {

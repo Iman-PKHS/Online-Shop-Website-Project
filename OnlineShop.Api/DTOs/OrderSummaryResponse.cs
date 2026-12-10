@@ -14,4 +14,5 @@ public class OrderSummaryResponse
     public bool CanCancel { get; set; }
     public DateTime? CancelledAt { get; set; }
     public string? CancelReason { get; set; }
+    public string? TrackingNumber { get; set; }
 }

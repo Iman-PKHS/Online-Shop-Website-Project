@@ -196,6 +196,8 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<Comment>(e =>
         {
+            e.HasIndex(c => new { c.UserId, c.ItemId }).IsUnique();
+            
             e.Property(c => c.Text).HasMaxLength(2000);
             
             e.HasOne(c => c.User)

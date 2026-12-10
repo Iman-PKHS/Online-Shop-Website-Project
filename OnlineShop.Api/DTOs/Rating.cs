@@ -11,10 +11,11 @@ public class RatingRequest
 public class RatingResponse
 {
     public int Id { get; set; }
-    public string Username { get; set; } = string.Empty;
+    public string? Username { get; set; }
     public int Stars { get; set; }
-    public DateTime CreatedAt { get; set; }
+    public DateTime? CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    public bool IsMine { get; set; }
 }
 
 public class RatingSummaryResponse
@@ -22,6 +23,7 @@ public class RatingSummaryResponse
     public double? Average { get; set; }
     public int Count { get; set; }
     public int? MyStars { get; set; }
+    public DateTime? MyRatedAt { get; set; }
     public bool CanReview { get; set; }
 }
 

@@ -120,7 +120,8 @@ namespace OnlineShop.Api.Migrations
 
                     b.HasIndex("ItemId");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "ItemId")
+                        .IsUnique();
 
                     b.ToTable("Comments");
                 });
@@ -284,9 +285,6 @@ namespace OnlineShop.Api.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTime?>("ShippedAt")
-                        .HasColumnType("TEXT");
-
                     b.Property<string>("ShippingAddress")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -307,6 +305,9 @@ namespace OnlineShop.Api.Migrations
 
                     b.Property<long>("TotalAmount")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("TrackingNumber")
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("UserId")
                         .HasColumnType("INTEGER");
